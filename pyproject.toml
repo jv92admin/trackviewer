@@ -1,0 +1,46 @@
+[project]
+name = "trackviewer"
+version = "0.1.0"
+description = "Raspberry Pi appliance that identifies playing music and displays track info"
+requires-python = ">=3.10"
+dependencies = [
+    "shazamio>=0.7.0",
+    "sounddevice>=0.4.6",
+    "numpy>=1.24.0",
+    "aiohttp>=3.9.0",
+    "aiofiles>=23.0",
+    "qrcode[pil]>=7.4",
+    "Pillow>=10.0",
+    "fastapi>=0.110.0",
+    "uvicorn[standard]>=0.29.0",
+    "websockets>=12.0",
+    "pydantic>=2.0",
+    "pydantic-settings>=2.0",
+    "scipy>=1.11.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.23",
+    "ruff>=0.3.0",
+]
+acr = [
+    "acrcloud-sdk-python>=1.0",
+]
+
+[project.scripts]
+trackviewer = "trackviewer.main:main"
+
+[tool.setuptools.packages.find]
+include = ["trackviewer*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
