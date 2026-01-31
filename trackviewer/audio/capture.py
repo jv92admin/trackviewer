@@ -41,6 +41,10 @@ class AudioCapture:
         self._current_fft: list[float] = []
         self._lock = asyncio.Lock()
 
+        # Volume-drop detection: track rolling RMS to detect track endings
+        self._rms_history: deque[float] = deque(maxlen=50)  # ~3 seconds of RMS values
+        self._volume_drop_detected = False
+
     async def start(self) -> None:
         """Start capturing audio from the mic."""
         import sounddevice as sd
@@ -58,6 +62,7 @@ class AudioCapture:
             self._buffer.append(mono)
             # Compute RMS
             self._current_rms = float(np.sqrt(np.mean(mono**2)))
+            self._rms_history.append(self._current_rms)
             # Compute FFT (for visualizer)
             if len(mono) >= 512:
                 fft = np.abs(np.fft.rfft(mono[:1024]))
@@ -127,6 +132,34 @@ class AudioCapture:
             audio_int16 = (audio * 32767).astype(np.int16)
             wf.writeframes(audio_int16.tobytes())
         return buf.getvalue()
+
+    def check_volume_drop(self, drop_ratio: float = 0.3) -> bool:
+        """Detect if volume recently dropped significantly (track ending/changing).
+
+        Returns True once per drop event, then resets.
+        Compares recent RMS average to the previous rolling average.
+        """
+        history = list(self._rms_history)
+        if len(history) < 20:
+            return False
+
+        # Compare the older half vs the recent half
+        midpoint = len(history) // 2
+        older_avg = float(np.mean(history[:midpoint]))
+        recent_avg = float(np.mean(history[midpoint:]))
+
+        # Drop detected: was loud, now quiet
+        if older_avg > 0.005 and recent_avg < older_avg * drop_ratio:
+            if not self._volume_drop_detected:
+                self._volume_drop_detected = True
+                logger.info(
+                    f"Volume drop detected (avg {older_avg:.4f} → {recent_avg:.4f})"
+                )
+                return True
+        else:
+            self._volume_drop_detected = False
+
+        return False
 
     def is_audio_active(self, threshold: float = 0.02, min_chunks: int = 2) -> bool:
         """Check if recent audio is above the volume threshold.

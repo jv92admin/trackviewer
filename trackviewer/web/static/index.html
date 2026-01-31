@@ -12,10 +12,10 @@
             color: #f0f0f0;
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
             height: 100vh;
-            overflow: hidden;
+            overflow-y: auto;
             display: flex;
+            flex-direction: column;
             align-items: center;
-            justify-content: center;
         }
 
         .container {
@@ -43,7 +43,7 @@
             display: flex;
             align-items: flex-end;
             gap: 3px;
-            height: 80px;
+            height: 60px;
             width: 100%;
             max-width: 600px;
         }
@@ -62,24 +62,29 @@
             align-items: center;
             gap: 32px;
             width: 100%;
+            animation: fadeIn 0.4s ease-out;
         }
 
-        .now-playing.visible {
-            display: flex;
+        .now-playing.visible { display: flex; }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: translateY(0); }
         }
 
         .album-art {
-            width: 280px;
-            height: 280px;
+            width: 260px;
+            height: 260px;
             border-radius: 8px;
             background: #1a1a1a;
             object-fit: cover;
             box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+            transition: opacity 0.3s;
         }
 
         .album-art-placeholder {
-            width: 280px;
-            height: 280px;
+            width: 260px;
+            height: 260px;
             border-radius: 8px;
             background: #1a1a1a;
             display: flex;
@@ -93,7 +98,7 @@
             flex: 1;
             display: flex;
             flex-direction: column;
-            gap: 8px;
+            gap: 6px;
         }
 
         .track-title {
@@ -121,7 +126,7 @@
             font-size: 0.75rem;
             font-weight: 600;
             text-transform: uppercase;
-            margin-top: 12px;
+            margin-top: 8px;
             width: fit-content;
         }
 
@@ -137,8 +142,8 @@
         }
 
         .qr-code {
-            width: 120px;
-            height: 120px;
+            width: 110px;
+            height: 110px;
             border-radius: 8px;
             background: #fff;
             padding: 4px;
@@ -173,12 +178,97 @@
 
         .error-text.visible { display: block; }
 
+        /* --- Track History --- */
+        .history-section {
+            width: 100%;
+            max-width: 800px;
+            padding: 0 32px 32px;
+            display: none;
+        }
+
+        .history-section.visible { display: block; }
+
+        .history-title {
+            font-size: 0.85rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            opacity: 0.4;
+            margin-bottom: 12px;
+        }
+
+        .history-list {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .history-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 10px 14px;
+            background: #141414;
+            border-radius: 8px;
+            transition: background 0.2s;
+        }
+
+        .history-item:hover { background: #1a1a1a; }
+
+        .history-art {
+            width: 44px;
+            height: 44px;
+            border-radius: 4px;
+            object-fit: cover;
+            background: #222;
+        }
+
+        .history-art-placeholder {
+            width: 44px;
+            height: 44px;
+            border-radius: 4px;
+            background: #222;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.2rem;
+            opacity: 0.3;
+        }
+
+        .history-info {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .history-track {
+            font-size: 0.9rem;
+            font-weight: 600;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .history-artist {
+            font-size: 0.8rem;
+            opacity: 0.6;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .history-time {
+            font-size: 0.75rem;
+            opacity: 0.3;
+            white-space: nowrap;
+        }
+
         /* --- Responsive --- */
         @media (max-width: 640px) {
             .now-playing { flex-direction: column; text-align: center; }
             .album-art { width: 200px; height: 200px; }
             .track-title { font-size: 1.4rem; }
             .track-artist { font-size: 1.1rem; }
+            .qr-code { width: 90px; height: 90px; }
         }
     </style>
 </head>
@@ -211,11 +301,18 @@
         </div>
     </div>
 
+    <!-- Track History -->
+    <div class="history-section" id="historySection">
+        <div class="history-title">Previously Played</div>
+        <div class="history-list" id="historyList"></div>
+    </div>
+
     <script>
         // --- WebSocket connection ---
         const WS_URL = `ws://${window.location.host}/ws`;
         let ws = null;
         let reconnectTimer = null;
+        let lastTrackKey = '';
 
         function connect() {
             ws = new WebSocket(WS_URL);
@@ -250,7 +347,7 @@
             };
         }
 
-        // --- UI update ---
+        // --- UI elements ---
         const statusText = document.getElementById('statusText');
         const spinner = document.getElementById('spinner');
         const errorText = document.getElementById('errorText');
@@ -264,6 +361,8 @@
         const confidenceBadge = document.getElementById('confidenceBadge');
         const qrSection = document.getElementById('qrSection');
         const qrCode = document.getElementById('qrCode');
+        const historySection = document.getElementById('historySection');
+        const historyList = document.getElementById('historyList');
 
         // Create visualizer bars
         const NUM_BARS = 48;
@@ -274,6 +373,13 @@
             visualizer.appendChild(bar);
         }
         const bars = visualizer.querySelectorAll('.bar');
+
+        function formatTime(isoStr) {
+            try {
+                const d = new Date(isoStr);
+                return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            } catch { return ''; }
+        }
 
         function updateUI(state) {
             // Update visualizer
@@ -296,7 +402,9 @@
                     statusText.style.display = 'block';
                     spinner.classList.remove('visible');
                     errorText.classList.remove('visible');
-                    nowPlaying.classList.remove('visible');
+                    if (!state.current_track) {
+                        nowPlaying.classList.remove('visible');
+                    }
                     break;
 
                 case 'recognizing':
@@ -314,6 +422,16 @@
 
                     if (state.current_track) {
                         const t = state.current_track;
+                        const trackKey = `${t.artist_name}::${t.track_title}`;
+
+                        // Only animate if track changed
+                        if (trackKey !== lastTrackKey) {
+                            nowPlaying.style.animation = 'none';
+                            nowPlaying.offsetHeight; // trigger reflow
+                            nowPlaying.style.animation = '';
+                            lastTrackKey = trackKey;
+                        }
+
                         trackTitle.textContent = t.track_title;
                         trackArtist.textContent = t.artist_name;
 
@@ -322,11 +440,7 @@
                         trackAlbum.textContent = albumLine;
 
                         // Album art
-                        if (state.current_track_art_data_url) {
-                            albumArt.src = state.current_track_art_data_url;
-                            albumArt.style.display = 'block';
-                            albumArtPlaceholder.style.display = 'none';
-                        } else if (t.album_art_url) {
+                        if (t.album_art_url) {
                             albumArt.src = t.album_art_url;
                             albumArt.style.display = 'block';
                             albumArtPlaceholder.style.display = 'none';
@@ -366,6 +480,37 @@
                     spinner.classList.remove('visible');
                     break;
             }
+
+            // Track history
+            updateHistory(state.track_history || []);
+        }
+
+        function updateHistory(history) {
+            if (!history.length) {
+                historySection.classList.remove('visible');
+                return;
+            }
+
+            historySection.classList.add('visible');
+
+            // Render in reverse (most recent first)
+            const reversed = [...history].reverse();
+            historyList.innerHTML = reversed.map(t => {
+                const artHtml = t.album_art_url
+                    ? `<img class="history-art" src="${t.album_art_url}" alt="">`
+                    : `<div class="history-art-placeholder">&#9835;</div>`;
+                const time = formatTime(t.recognized_at);
+                return `
+                    <div class="history-item">
+                        ${artHtml}
+                        <div class="history-info">
+                            <div class="history-track">${t.track_title}</div>
+                            <div class="history-artist">${t.artist_name}</div>
+                        </div>
+                        <div class="history-time">${time}</div>
+                    </div>
+                `;
+            }).join('');
         }
 
         // Start connection

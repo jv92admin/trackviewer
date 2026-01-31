@@ -71,5 +71,6 @@ class NowPlayingState(BaseModel):
     volume_level: float = 0.0  # current RMS for visualizer
     fft_data: list[float] = Field(default_factory=list)  # for visualizer bars
     qr_data_url: str = ""  # base64 QR image or data URL
+    track_history: list[TrackMatch] = Field(default_factory=list)
     last_updated: datetime = Field(default_factory=datetime.now)
     error_message: str = ""

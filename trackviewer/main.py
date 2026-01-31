@@ -36,9 +36,11 @@ class TrackViewerApp:
         self.metadata = MetadataService()
 
         self._current_track: TrackMatch | None = None
+        self._track_history: list[TrackMatch] = []
         self._last_display_key: str = ""
         self._consecutive_low: int = 0
         self._running = False
+        self._force_recognize = False
 
     async def start(self):
         """Start the app: audio capture + recognition loop + web server."""
@@ -56,9 +58,10 @@ class TrackViewerApp:
         # Update UI to listening state
         await self._broadcast_state(AppState.LISTENING)
 
-        # Run recognition loop and web server concurrently
+        # Run recognition loop, volume monitor, and web server concurrently
         await asyncio.gather(
             self._recognition_loop(),
+            self._volume_monitor_loop(),
             self._ui_update_loop(),
             self._run_web_server(),
         )
@@ -76,17 +79,20 @@ class TrackViewerApp:
 
         while self._running:
             try:
+                forced = self._force_recognize
+                self._force_recognize = False
+
                 # Check if there's enough audio activity
                 rms = self.audio.rms
-                if not self.audio.is_audio_active(threshold=settings.volume_threshold):
-                    logger.info(f"Audio below threshold (RMS={rms:.4f}, threshold={settings.volume_threshold}) — skipping")
-                    if self._current_track:
-                        # Keep showing current track but note we're listening
-                        pass
-                    else:
+                if not forced and not self.audio.is_audio_active(threshold=settings.volume_threshold):
+                    logger.info(f"Audio below threshold (RMS={rms:.4f}) — skipping")
+                    if not self._current_track:
                         await self._broadcast_state(AppState.LISTENING)
                     await asyncio.sleep(settings.recognition_interval)
                     continue
+
+                if forced:
+                    logger.info("Volume drop detected — forcing immediate recognition")
 
                 # Grab snippet
                 wav_data = self.audio.get_snippet_wav(seconds=settings.snippet_length)
@@ -136,6 +142,13 @@ class TrackViewerApp:
                 # Enrich with metadata (album art, etc.)
                 match = await self.metadata.enrich(match)
 
+                # Add previous track to history
+                if self._current_track:
+                    self._track_history.append(self._current_track)
+                    # Keep last 20 tracks
+                    if len(self._track_history) > 20:
+                        self._track_history = self._track_history[-20:]
+
                 # Update state
                 self._current_track = match
                 self._last_display_key = match.display_key
@@ -147,6 +160,16 @@ class TrackViewerApp:
 
             await asyncio.sleep(settings.recognition_interval)
 
+    async def _volume_monitor_loop(self):
+        """Fast loop that watches for volume drops to trigger early recognition."""
+        await asyncio.sleep(settings.snippet_length + 5)  # let things stabilize
+
+        while self._running:
+            if self._current_track and self.audio.check_volume_drop():
+                logger.info("Track may have changed — triggering early recognition")
+                self._force_recognize = True
+            await asyncio.sleep(0.5)  # check twice per second
+
     async def _ui_update_loop(self):
         """Push FFT/volume data to UI at a higher rate for smooth visualizer."""
         while self._running:
@@ -155,6 +178,7 @@ class TrackViewerApp:
                 current_track=self._current_track,
                 volume_level=self.audio.rms,
                 fft_data=self.audio.fft,
+                track_history=self._track_history,
             )
             if self._current_track:
                 state.qr_data_url = self.metadata.generate_qr_data_url(self._current_track)
@@ -170,6 +194,7 @@ class TrackViewerApp:
             current_track=self._current_track,
             volume_level=self.audio.rms,
             fft_data=self.audio.fft,
+            track_history=self._track_history,
             error_message=error,
         )
         if self._current_track:
