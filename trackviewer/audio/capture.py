@@ -68,7 +68,7 @@ class AudioCapture:
                 fft = np.abs(np.fft.rfft(mono[:1024]))
                 # Scale by absolute reference so quiet rooms stay flat
                 # and loud music shows big bars
-                fft = fft[:64] / 512.0  # fixed divisor instead of self-normalizing
+                fft = fft[:64] / 64.0  # lower divisor for quieter mics (e.g. USB lav)
                 fft = np.clip(fft, 0.0, 1.0)
                 self._current_fft = fft.tolist()
 
