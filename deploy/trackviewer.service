@@ -1,0 +1,15 @@
+[Unit]
+Description=TrackViewer Music Recognition
+After=network.target sound.target
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/home/pi/trackviewer
+Environment=PATH=/home/pi/trackviewer/.venv/bin:/usr/bin:/bin
+ExecStart=/home/pi/trackviewer/.venv/bin/trackviewer
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

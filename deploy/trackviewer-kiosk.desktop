@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=TrackViewer Kiosk
+Exec=chromium-browser --kiosk --noerrdialogs --disable-infobars --no-first-run --start-fullscreen --disable-session-crashed-bubble --disable-component-update http://localhost:8080
+Hidden=false
+NoDisplay=false
+X-GNOME-Autostart-enabled=true
