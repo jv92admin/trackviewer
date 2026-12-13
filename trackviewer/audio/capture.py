@@ -26,11 +26,13 @@ class AudioCapture:
         channels: int = 1,
         buffer_seconds: int = 30,
         device: int | None = None,
+        fft_divisor: float = 256.0,
     ):
         self.sample_rate = sample_rate
         self.channels = channels
         self.buffer_seconds = buffer_seconds
         self.device = device
+        self.fft_divisor = fft_divisor
 
         self._buffer: deque[np.ndarray] = deque(
             maxlen=int(buffer_seconds * sample_rate / 1024)  # chunks of 1024 samples
@@ -68,7 +70,7 @@ class AudioCapture:
                 fft = np.abs(np.fft.rfft(mono[:1024]))
                 # Scale by absolute reference so quiet rooms stay flat
                 # and loud music shows big bars
-                fft = fft[:64] / 64.0  # lower divisor for quieter mics (e.g. USB lav)
+                fft = fft[:64] / self.fft_divisor
                 fft = np.clip(fft, 0.0, 1.0)
                 self._current_fft = fft.tolist()
 

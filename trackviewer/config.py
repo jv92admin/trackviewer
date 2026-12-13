@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     sample_rate: int = 16000  # Hz (Shazam works fine with 16kHz)
     channels: int = 1  # mono
     mic_device: int | None = None  # None = system default
+    fft_divisor: float = 256.0  # higher = smaller bars (loud mics), lower = bigger bars (quiet mics)
 
     # Recognition provider
     recognizer: str = "shazam"  # "shazam" | "acr" | "audd"

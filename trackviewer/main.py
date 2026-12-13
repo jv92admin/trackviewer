@@ -31,6 +31,7 @@ class TrackViewerApp:
             sample_rate=settings.sample_rate,
             channels=settings.channels,
             device=settings.mic_device,
+            fft_divisor=settings.fft_divisor,
         )
         self.recognizer = ShazamRecognizer()
         self.metadata = MetadataService()
